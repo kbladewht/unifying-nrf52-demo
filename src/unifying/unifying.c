@@ -510,6 +510,9 @@ enum unifying_error unifying_loop(struct unifying_state* state,
     return err;
 }
 
+static const char *pair_stage = "idle";
+const char *unifying_pair_stage(void) { return pair_stage; }
+
 enum unifying_error unifying_pair(struct unifying_state* state,
                                   uint8_t id,
                                   uint16_t product_id,
@@ -529,6 +532,7 @@ enum unifying_error unifying_pair(struct unifying_state* state,
         return UNIFYING_NAME_LENGTH_ERROR;
     }
 
+    pair_stage = "setup";
     // Pairing begins on a predetermined address.
     if(state->interface->set_address(unifying_pairing_address))
     {
@@ -546,6 +550,7 @@ enum unifying_error unifying_pair(struct unifying_state* state,
     for(int i = 0; i < UNIFYING_CHANNELS_LEN; i++)
     {
         // Transmit the initial paring request.
+        pair_stage = "request1";
         err = unifying_loop(state, true, true, false);
 
         // If transmission fails then we'll try again on another channel.
@@ -568,6 +573,7 @@ enum unifying_error unifying_pair(struct unifying_state* state,
 
 
     // Send a keep alive payload so we can receive a response.
+    pair_stage = "wait1";
     err = unifying_loop(state, true, false, true);
 
     if(err)
@@ -615,6 +621,7 @@ enum unifying_error unifying_pair(struct unifying_state* state,
     }
 
     // Transmit the next paring request.
+    pair_stage = "request2";
     err = unifying_loop(state, true, true, false);
 
     if(err)
@@ -625,6 +632,7 @@ enum unifying_error unifying_pair(struct unifying_state* state,
     }
 
     // Send a keep alive payload so we can receive a response.
+    pair_stage = "wait2";
     err = unifying_loop(state, true, false, true);
 
     if(err)
@@ -660,6 +668,7 @@ enum unifying_error unifying_pair(struct unifying_state* state,
     }
 
     // Transmit the next paring request.
+    pair_stage = "request3";
     err = unifying_loop(state, true, true, false);
 
     if(err)
@@ -670,6 +679,7 @@ enum unifying_error unifying_pair(struct unifying_state* state,
     }
 
     // Send a keep alive payload so we can receive a response.
+    pair_stage = "wait3";
     err = unifying_loop(state, true, false, true);
 
     if(err)
@@ -705,6 +715,7 @@ enum unifying_error unifying_pair(struct unifying_state* state,
     }
 
     // Transmit the next paring request.
+    pair_stage = "complete";
     err = unifying_loop(state, true, true, false);
 
     if(err)

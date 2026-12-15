@@ -2,6 +2,7 @@
 #include <nrf_esb.h>
 extern "C" {
 #include "unifying/unifying_const.h"
+const char *unifying_pair_stage(void);
 uint32_t start_esb(nrf_esb_event_handler_t handler);
 }
 
@@ -10,7 +11,7 @@ static nrf_esb_payload_t rx;
 
 // Updated only in foreground. Print once after each pairing attempt.
 static struct {
-    uint32_t ack, noAck, timeout, busy, invalid, rejected, lastError;
+    uint32_t ack, noAck, timeout, busy, invalid, rejected, lastError, channelSets, channelErrors, replies;
 } stats;
 
 void report_pairing_tx() {
@@ -21,6 +22,10 @@ void report_pairing_tx() {
     demoLog.print(" invalid="); demoLog.print(stats.invalid);
     demoLog.print(" rejected="); demoLog.print(stats.rejected);
     demoLog.print(" lastError="); demoLog.println(stats.lastError);
+    demoLog.print("ESB channelSets="); demoLog.print(stats.channelSets);
+    demoLog.print(" channelErrors="); demoLog.println(stats.channelErrors);
+    demoLog.print("Pair stage="); demoLog.print(unifying_pair_stage());
+    demoLog.print(" replies="); demoLog.println(stats.replies);
     stats = {};
 }
 
@@ -60,7 +65,9 @@ uint8_t glue_transmit_payload(const uint8_t *data, uint8_t len) {
 
 bool glue_payload_available() {
     if (rx.length) return true;
-    return nrf_esb_read_rx_payload(&rx) == 0 && rx.length != 0;
+    if (nrf_esb_read_rx_payload(&rx) || !rx.length) return false;
+    ++stats.replies;
+    return true;
 }
 
 uint8_t glue_payload_size() { return rx.length; }
@@ -73,11 +80,22 @@ uint8_t glue_receive_payload(uint8_t *data, uint8_t length) {
 }
 
 uint8_t glue_set_address(const uint8_t address[UNIFYING_ADDRESS_LEN]) {
-    // Protocol addresses are MSB first. Last byte selects the pipe.
-    if (nrf_esb_set_base_address_0(address)) return 1;
+    // Nordic addr_conv reverses the base bytes before writing RADIO.BASE0.
+    // Keep the final protocol byte as the pipe prefix.
+    alignas(4) const uint8_t base[4] = {address[3], address[2], address[1], address[0]};
+    if (nrf_esb_set_base_address_0(base)) return 1;
     return nrf_esb_set_prefixes(address + 4, 1) != 0;
 }
-uint8_t glue_set_channel(uint8_t channel) { return nrf_esb_set_rf_channel(channel) != 0; }
+uint8_t glue_set_channel(uint8_t channel) {
+    const uint32_t error = nrf_esb_set_rf_channel(channel);
+    if (error) {
+        ++stats.channelErrors;
+        stats.lastError = error;
+    } else {
+        ++stats.channelSets;
+    }
+    return error != 0;
+}
 uint32_t glue_get_time() { return millis(); }
 }
 
@@ -98,5 +116,5 @@ void glue_init() {
         demoLog.println(err);
         while (true) delay(1000);
     }
-    demoLog.println("nRF52840 ESB ready (PTX, 2 Mbps, CRC16)");
+    demoLog.println("nRF52840 ESB ready (PTX, 2 Mbps, CRC16, addr-v2)");
 }
