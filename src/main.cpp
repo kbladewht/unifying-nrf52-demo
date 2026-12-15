@@ -1,3 +1,5 @@
+#include "demo_log.h"
+DemoLog demoLog;
 #include <Arduino.h>
 
 extern "C" {
@@ -31,9 +33,9 @@ static struct unifying_ring_buffer tx_buf;
 static struct unifying_ring_buffer rx_buf;
 
 void setup() {
-    Serial.begin(115200);
+    demoLog.begin();
     delay(2000);
-    Serial.println("\n=== nRF52840 Unifying Keyboard Demo ===");
+    demoLog.println("\n=== nRF52840 Unifying Keyboard Demo ===");
 
     glue_init();
 
@@ -64,8 +66,8 @@ void setup() {
         unifying_channels[0]
     );
 
-    Serial.println("Starting pairing...");
-    Serial.println("Press the Unifying receiver pairing button NOW!");
+    demoLog.println("Starting pairing...");
+    demoLog.println("Press the Unifying receiver pairing button NOW!");
 
     enum unifying_error err = unifying_pair(
         &state,
@@ -80,16 +82,16 @@ void setup() {
     );
 
     if (err != UNIFYING_SUCCESS) {
-        Serial.print("Pairing FAILED: ");
-        Serial.println(err);
+        demoLog.print("Pairing FAILED: ");
+        demoLog.println(err);
     } else {
-        Serial.println("Pairing SUCCESS!");
+        demoLog.println("Pairing SUCCESS!");
         err = unifying_connect(&state);
-        Serial.print("Connect: ");
-        Serial.println(err == UNIFYING_SUCCESS ? "OK" : "FAILED");
+        demoLog.print("Connect: ");
+        demoLog.println(err == UNIFYING_SUCCESS ? "OK" : "FAILED");
     }
 
-    Serial.println("Loop started - sending 'a' every 5s");
+    demoLog.println("Loop started - sending 'a' every 5s");
 }
 
 void loop() {
@@ -104,12 +106,12 @@ void loop() {
 
         enum unifying_error err = unifying_encrypted_keystroke(&state, keys, 0);
         if (err == UNIFYING_SUCCESS) {
-            Serial.print("["); Serial.print(now); Serial.println("] Sent 'a'");
+            demoLog.print("["); demoLog.print(now); demoLog.println("] Sent 'a'");
             // key release
             uint8_t release[UNIFYING_KEYS_LEN] = {0};
             unifying_encrypted_keystroke(&state, release, 0);
         } else {
-            Serial.print("Send err: "); Serial.println(err);
+            demoLog.print("Send err: "); demoLog.println(err);
         }
     }
 

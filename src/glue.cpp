@@ -1,3 +1,4 @@
+#include "demo_log.h"
 #include <Arduino.h>
 #include <RF24.h>
 
@@ -60,7 +61,7 @@ uint32_t glue_get_time() {
 
 void glue_init() {
     if (!radio.begin()) {
-        Serial.println("RF24 init FAILED!");
+        demoLog.println("RF24 init FAILED!");
         while (1) { delay(100); }
     }
 
@@ -73,5 +74,5 @@ void glue_init() {
     radio.setAddressWidth(5);
     radio.startListening();
 
-    Serial.println("RF24 (nRF52840 ESB) initialized.");
+    demoLog.println("RF24 (nRF52840 ESB) initialized.");
 }
