@@ -1,4 +1,4 @@
-#include "board_config.h"
+#include "config_unify.h"
 
 #if defined(NRF52833_XXAA) && (UNIFYING_USE_USB_SERIAL == 0)
 

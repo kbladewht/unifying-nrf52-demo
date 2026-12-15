@@ -1,5 +1,5 @@
 #pragma once
-#include "board_config.h"
+#include "config_unify.h"
 #include <Arduino.h>
 #include <SEGGER_RTT.h>
 

@@ -1,6 +1,6 @@
 #pragma once
 #include "pair_store.h"
-#include "board_config.h"
+#include "config_unify.h"
 #include <nrf.h>
 
 // Last two application pages, reserved by the linker script for the journal.
