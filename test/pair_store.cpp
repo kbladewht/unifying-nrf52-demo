@@ -1,4 +1,4 @@
-#include "../src/pair_store.h"
+#include "../src/pair/pair_store.h"
 #include <assert.h>
 #include <stdio.h>
 using namespace pairing;

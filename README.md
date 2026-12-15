@@ -57,8 +57,11 @@ src/
     esb_driver.c        Nordic ESB 驱动实例，含 RADIO/SWI 中断处理
   uart_bridge.cpp       52833 上的 Serial 占位（仅满足 BSP core 编译）
   demo_log.h            RTT / 串口日志封装
-  pair_store.h          配对信息在 Flash 中的结构化存储
-  pair_flash.h          Flash 底层读写
+  pair/                 配对信息持久化
+    pair_store.h        Flash 记录结构与 journal（含 CRC）
+    pair_flash.h        记录/页布局到 Flash 层的薄适配
+  flash/                可替换的 Flash 硬件层
+    flash.h             nRF NVMC 读写/擦除原语（集成时替换这里）
   aes/                  加密解密
     aes.c/.h/.hpp       软件 AES-128（tiny-AES-c，支持 ECB/CBC/CTR）
     unifying_aes.c/.h   Unifying 专用：密钥反混淆、nonce/IV、明文打包
@@ -114,7 +117,7 @@ Unifying 的信道是 25 个频点（2405 + 3n MHz，n=0..24）。本项目**不
 
 ### 4. 配对信息持久化
 
-`pair_store.h` 用 Flash 的一页保存地址、密钥和下一计数器，并带 CRC 校验。每次发按键前会检查计数器余量，不足时先 `reserveCounters()` 写入新的一段。`run.sh` 里改了 linker 脚本，把文件系统起始地址从 `0xED000` 调到 `0xEB000`，给 journal 留出两页，避免和 BSP 的 LittleFS 冲突。
+`src/pair/pair_store.h` 用 Flash 的一页保存地址、密钥和下一计数器，并带 CRC 校验；`src/pair/pair_flash.h` 只负责把记录/页布局映射到 Flash 地址，真正的 NVMC 读写在 `src/flash/flash.h`。**集成到别的平台时只需替换 `src/flash/flash.h`**（提供 `read/erase/write` 三个原语），`pair/` 和 `unifying/` 不用动。每次发按键前会检查计数器余量，不足时预留新的一段。两个芯片的 linker 脚本副本在 `boards/` 下，已把文件系统起点下移两页给 journal，避免和 BSP 的 LittleFS 冲突（52840 到 `0xEB000`，52833 到 `0x6B000`）。
 
 每次上电 `startConnection(false)` 会扫描 Flash：有有效记录就恢复地址/密钥/计数器并直接重连；没有才进入配对流程。
 
