@@ -116,5 +116,5 @@ void glue_init() {
         demoLog.println(err);
         while (true) delay(1000);
     }
-    demoLog.println("nRF52840 ESB ready (PTX, 2 Mbps, CRC16, addr-v2, pair-v3)");
+    demoLog.println("nRF52840 ESB ready (PTX, 2 Mbps, CRC16, addr-v2, pair-v4)");
 }

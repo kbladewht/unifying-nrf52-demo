@@ -1,4 +1,5 @@
 #include "demo_log.h"
+#include "pair_flash.h"
 DemoLog demoLog;
 #include <Arduino.h>
 
@@ -35,6 +36,8 @@ static struct unifying_ring_buffer rx_buf;
 
 static constexpr unsigned MAX_ATTEMPTS = 10;
 static bool connected = false;
+
+static void startConnection(bool force);
 
 void setup() {
     demoLog.begin();
@@ -79,6 +82,11 @@ void setup() {
         unifying_channels[0]
     );
 
+    demoLog.println("Send PAIR via RTT or USB to re-pair");
+    startConnection(false);
+}
+
+static bool pairReceiver() {
     const uint8_t id = random(256);
     const uint16_t product = 0x4003; // EC34 prototype keyboard profile
     const uint32_t serial = random(0xFFFFFFFF);
@@ -99,12 +107,45 @@ void setup() {
         demoLog.println(err);
         unifying_state_buffers_clear(&state);
         if (attempt == MAX_ATTEMPTS) {
-            demoLog.println("Retry limit reached. Idle until reset.");
-            return;
+            demoLog.println("Retry limit reached. Idle. Reset or send PAIR.");
+            return false;
         }
         delay(1000);
     }
 
+    return true;
+}
+
+static pairing::Journal<PairFlash> store;
+static uint32_t last_key;
+static bool reserveCounters() {
+    if(store.reserve(address,aes_key,state.aes_counter)) return true;
+    connected=false;
+    demoLog.println("Flash write or counter reservation failed. Stopped.");
+    return false;
+}
+
+static void startConnection(bool force) {
+    connected=false;
+    unifying_state_buffers_clear(&state);
+    if(!store.scan()) {
+        demoLog.println("Flash CRC error. Stopped to protect saved pairing.");
+        return;
+    }
+    if(!force && store.latest>=0) {
+        if(unifying_state_address_set(&state,store.current.address)) {
+            demoLog.println("Restore address failed");
+            return;
+        }
+        memcpy(aes_key,store.current.key,sizeof aes_key);
+        state.aes_counter=store.current.next;
+        demoLog.println("Pairing loaded. Reconnecting...");
+    } else {
+        if(!pairReceiver()) return;
+        state.aes_counter=uint32_t(random(0x40000000L));
+        if(!reserveCounters()) return;
+        demoLog.println("Pairing saved to Flash");
+    }
     // Preserve the paired address and key while retrying connection.
     for (unsigned attempt = 1; attempt <= MAX_ATTEMPTS; ++attempt) {
         enum unifying_error err = unifying_connect(&state);
@@ -113,26 +154,41 @@ void setup() {
         demoLog.println(err);
         unifying_state_buffers_clear(&state);
         if (attempt == MAX_ATTEMPTS) {
-            demoLog.println("Retry limit reached. Idle until reset.");
+            demoLog.println("Retry limit reached. Record retained. Reset or send PAIR.");
             return;
         }
         delay(1000);
     }
+    if(state.aes_counter==store.current.next && !reserveCounters()) return;
+    last_key=millis();
     connected = true;
     demoLog.println("Connect OK");
     demoLog.println("Loop started - sending 'a' every 5s");
 }
 
+static bool command(int ch,unsigned &pos) {
+    if(ch<0) return false;
+    pos = ch=="PAIR"[pos] ? pos+1 : unsigned(ch=='P');
+    if(pos!=4) return false;
+    pos=0;
+    return true;
+}
+
 void loop() {
-    if (!connected) {
-        delay(1000);
+    static unsigned rttPos,usbPos;
+    if(command(SEGGER_RTT_GetKey(),rttPos) || command(Serial.available()?Serial.read():-1,usbPos)) {
+        startConnection(true);
         return;
     }
-    static uint32_t last_key = millis();
+    if (!connected) {
+        delay(20);
+        return;
+    }
     uint32_t now = millis();
 
     if (now - last_key >= 5000) {
         last_key = now;
+        if(store.current.next-state.aes_counter<2 && !reserveCounters()) return;
 
         uint8_t keys[UNIFYING_KEYS_LEN] = {0};
         keys[0] = 0x04; // HID 'a'

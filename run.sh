@@ -55,7 +55,10 @@ compile "$fw/libraries/SPI"/*.cpp "$variant"/*.cpp "$core"/**/*.{c,cpp,S}
 rm -f "$out/core.a"
 arm-none-eabi-ar rcs "$out/core.a" "${objects[@]}"
 elf=$out/firmware.elf
-arm-none-eabi-g++ "${cpu[@]}" -Ofast -u _printf_float --specs=nano.specs --specs=nosys.specs     -Wl,--gc-sections,--relax -Wl,--wrap={malloc,free,realloc,calloc}     -L"$core/linker" -Tnrf52840_s140_v6.ld -L"$cmsis/DSP/Lib/GCC"     "${app[@]}" -Wl,--start-group "$out/core.a" -lm -larm_cortexM4lf_math -Wl,--end-group -o "$elf"
+# Keep two pages below the BSP filesystem for the pairing journal.
+sed 's/0xED000 - 0x26000/0xEB000 - 0x26000/' "$core/linker/nrf52840_s140_v6.ld" > "$out/pair.ld"
+grep -q 'FLASH .*0xEB000 - 0x26000' "$out/pair.ld" || { echo 'Unexpected linker layout' >&2; exit 1; }
+arm-none-eabi-g++ "${cpu[@]}" -Ofast -u _printf_float --specs=nano.specs --specs=nosys.specs     -Wl,--gc-sections,--relax -Wl,--wrap={malloc,free,realloc,calloc}     -L"$core/linker" -T"$out/pair.ld" -L"$cmsis/DSP/Lib/GCC"     "${app[@]}" -Wl,--start-group "$out/core.a" -lm -larm_cortexM4lf_math -Wl,--end-group -o "$elf"
 arm-none-eabi-objcopy -O ihex "$elf" "$out/firmware.hex"
 arm-none-eabi-size "$elf"
 cygpath -aw "$out/firmware.hex"
