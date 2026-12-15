@@ -19,6 +19,7 @@ uint8_t  glue_set_channel(uint8_t channel);
 uint32_t glue_get_time();
 }
 extern void glue_init();
+extern void report_pairing_tx();
 
 #define BUFFER_CAPACITY 8
 
@@ -32,10 +33,22 @@ static void* rx_ptrs[BUFFER_CAPACITY];
 static struct unifying_ring_buffer tx_buf;
 static struct unifying_ring_buffer rx_buf;
 
+static constexpr unsigned MAX_ATTEMPTS = 10;
+static bool connected = false;
+
 void setup() {
     demoLog.begin();
     delay(2000);
     demoLog.println("\n=== nRF52840 Unifying Keyboard Demo ===");
+
+    const uint32_t lf = NRF_CLOCK->LFCLKSTAT;
+    demoLog.print("[board] LFCLK=");
+    if (!(lf & CLOCK_LFCLKSTAT_STATE_Msk)) demoLog.print("stopped");
+    else demoLog.print((lf & CLOCK_LFCLKSTAT_SRC_Msk) == 0 ? "LFRC" : "other");
+    demoLog.print(" supply=");
+    demoLog.print((NRF_POWER->MAINREGSTATUS & POWER_MAINREGSTATUS_MAINREGSTATUS_Msk) ? "VDDH" : "VDD");
+    demoLog.print(" REGOUT0 code=");
+    demoLog.println(NRF_UICR->REGOUT0 & UICR_REGOUT0_VOUT_Msk);
 
     glue_init();
 
@@ -66,36 +79,56 @@ void setup() {
         unifying_channels[0]
     );
 
-    demoLog.println("Starting pairing...");
-    demoLog.println("Press the Unifying receiver pairing button NOW!");
-
-    enum unifying_error err = unifying_pair(
-        &state,
-        (uint8_t)random(256),
-        (uint16_t)random(0xFFFF),
-        0x0008,
-        (uint32_t)random(0xFFFFFFFF),
-        (uint32_t)random(0xFFFFFFFF),
-        0x0000,
-        "NRF52 KB",
-        8
-    );
-
-    if (err != UNIFYING_SUCCESS) {
+    const uint8_t id = random(256);
+    const uint16_t product = random(0xFFFF);
+    const uint32_t serial = random(0xFFFFFFFF);
+    demoLog.println("Put the Unifying receiver in pairing mode.");
+    for (unsigned attempt = 1; attempt <= MAX_ATTEMPTS; ++attempt) {
+        demoLog.print("Pairing attempt #");
+        demoLog.println(attempt);
+        enum unifying_error err = unifying_pair(
+            &state, id, product, 0x0008, (uint32_t)random(0xFFFFFFFF), serial,
+            0x0000, "NRF52 KB", 8
+        );
+        report_pairing_tx();
+        if (err == UNIFYING_SUCCESS) {
+            demoLog.println("Pairing SUCCESS!");
+            break;
+        }
         demoLog.print("Pairing FAILED: ");
         demoLog.println(err);
-    } else {
-        demoLog.println("Pairing SUCCESS!");
-        err = unifying_connect(&state);
-        demoLog.print("Connect: ");
-        demoLog.println(err == UNIFYING_SUCCESS ? "OK" : "FAILED");
+        unifying_state_buffers_clear(&state);
+        if (attempt == MAX_ATTEMPTS) {
+            demoLog.println("Retry limit reached. Idle until reset.");
+            return;
+        }
+        delay(1000);
     }
 
+    // Preserve the paired address and key while retrying connection.
+    for (unsigned attempt = 1; attempt <= MAX_ATTEMPTS; ++attempt) {
+        enum unifying_error err = unifying_connect(&state);
+        if (err == UNIFYING_SUCCESS) break;
+        demoLog.print("Connect FAILED: ");
+        demoLog.println(err);
+        unifying_state_buffers_clear(&state);
+        if (attempt == MAX_ATTEMPTS) {
+            demoLog.println("Retry limit reached. Idle until reset.");
+            return;
+        }
+        delay(1000);
+    }
+    connected = true;
+    demoLog.println("Connect OK");
     demoLog.println("Loop started - sending 'a' every 5s");
 }
 
 void loop() {
-    static uint32_t last_key = 0;
+    if (!connected) {
+        delay(1000);
+        return;
+    }
+    static uint32_t last_key = millis();
     uint32_t now = millis();
 
     if (now - last_key >= 5000) {

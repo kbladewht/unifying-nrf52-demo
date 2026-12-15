@@ -8,6 +8,22 @@ uint32_t start_esb(nrf_esb_event_handler_t handler);
 static volatile uint8_t result;
 static nrf_esb_payload_t rx;
 
+// Updated only in foreground. Print once after each pairing attempt.
+static struct {
+    uint32_t ack, noAck, timeout, busy, invalid, rejected, lastError;
+} stats;
+
+void report_pairing_tx() {
+    demoLog.print("ESB ack="); demoLog.print(stats.ack);
+    demoLog.print(" noAck="); demoLog.print(stats.noAck);
+    demoLog.print(" timeout="); demoLog.print(stats.timeout);
+    demoLog.print(" busy="); demoLog.print(stats.busy);
+    demoLog.print(" invalid="); demoLog.print(stats.invalid);
+    demoLog.print(" rejected="); demoLog.print(stats.rejected);
+    demoLog.print(" lastError="); demoLog.println(stats.lastError);
+    stats = {};
+}
+
 // SWI callback. Keep logging and FIFO reads in the foreground.
 static void on_event(const nrf_esb_evt_t *event) {
     if (event->evt_id == NRF_ESB_EVENT_TX_SUCCESS) result = 1;
@@ -17,20 +33,27 @@ static void on_event(const nrf_esb_evt_t *event) {
 extern "C" {
 uint8_t glue_transmit_payload(const uint8_t *data, uint8_t len) {
     nrf_esb_payload_t tx = {};
-    if (!data || !len || len > sizeof(tx.data) || !nrf_esb_is_idle()) return 1;
+    if (!data || !len || len > sizeof(tx.data)) { ++stats.invalid; return 1; }
+    if (!nrf_esb_is_idle()) { ++stats.busy; return 1; }
     tx.length = len;
     memcpy(tx.data, data, len);
     result = 0;
-    if (nrf_esb_write_payload(&tx)) return 1;
+    uint32_t error = nrf_esb_write_payload(&tx);
+    if (error) {
+        ++stats.rejected;
+        stats.lastError = error;
+        return 1;
+    }
     uint32_t start = millis();
     while (!result) {
         if (millis() - start >= 40) {
-            demoLog.println("ESB TX interrupt timeout");
+            ++stats.timeout;
             return 1;
         }
         delay(1);
     }
-    if (result == 1) return 0;
+    if (result == 1) { ++stats.ack; return 0; }
+    ++stats.noAck;
     nrf_esb_flush_tx();
     return 1;
 }

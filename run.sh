@@ -3,8 +3,8 @@ set -euo pipefail
 cd -- "$(dirname -- "$0")"
 mode=${1-flash}
 case "$mode" in
-    build|flash) ;;
-    *) echo 'Usage: ./run.sh [build|flash]' >&2; exit 2 ;;
+    build|flash|full) ;;
+    *) echo 'Usage: ./run.sh [build|flash|full]' >&2; exit 2 ;;
 esac
 shopt -s globstar nullglob
 pkg=${PACKAGES_DIR:-$(cygpath -u "$USERPROFILE")/.platformio/packages}
@@ -60,17 +60,21 @@ arm-none-eabi-objcopy -O ihex "$elf" "$out/firmware.hex"
 arm-none-eabi-size "$elf"
 cygpath -aw "$out/firmware.hex"
 
-# Keep the MBR and S140 only. Exclude the Feather bootloader and UICR.
-bundle="$fw/bootloader/feather_nrf52840_express/feather_nrf52840_express_bootloader-0.9.1_s140_6.1.1.hex"
-srec="$pkg/tool-sreccat/srec_cat.exe"
-stack="$out/s140_nrf52_6.1.1.hex"
-"$srec" "$bundle" -Intel -crop 0 0x26000 -o "$stack" -Intel
-"$srec" "$stack" -Intel "$out/firmware.hex" -Intel -o "$out/combined.hex" -Intel
-cygpath -aw "$stack" "$out/combined.hex"
-cat > "$out/flash.jlink" <<'EOF'
+image="$out/firmware.hex"
+if [[ $mode == full ]]; then
+    # Keep the MBR and S140 only. Exclude the Feather bootloader and UICR.
+    bundle="$fw/bootloader/feather_nrf52840_express/feather_nrf52840_express_bootloader-0.9.1_s140_6.1.1.hex"
+    srec="$pkg/tool-sreccat/srec_cat.exe"
+    stack="$out/s140_nrf52_6.1.1.hex"
+    "$srec" "$bundle" -Intel -crop 0 0x26000 -o "$stack" -Intel
+    "$srec" "$stack" -Intel "$out/firmware.hex" -Intel -o "$out/combined.hex" -Intel
+    cygpath -aw "$stack" "$out/combined.hex"
+    image="$out/combined.hex"
+fi
+cat > "$out/flash.jlink" <<EOF
 r
 h
-loadfile build/combined.hex
+loadfile $image
 r
 g
 exit
