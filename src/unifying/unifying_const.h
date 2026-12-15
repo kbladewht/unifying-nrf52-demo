@@ -171,6 +171,21 @@
 #define UNIFYING_HIDPP_1_0_LONG_PARAMS_LEN 17
 
 /*!
+ * HID++ 1.0 battery status register (coarse level).
+ */
+#define UNIFYING_HIDPP_1_0_REGISTER_BATTERY_STATUS 0x07
+
+/*!
+ * HID++ 1.0 battery charge register (percentage).
+ */
+#define UNIFYING_HIDPP_1_0_REGISTER_BATTERY_CHARGE 0x0D
+
+/*!
+ * HID++ 1.0 firmware version register (params[1] selects the version field).
+ */
+#define UNIFYING_HIDPP_1_0_REGISTER_FIRMWARE 0xF1
+
+/*!
  * HID++ 1.0 `SET_REGISTER` SubID.
  */
 #define UNIFYING_HIDPP_1_0_SUB_ID_SET_REGISTER 0x80

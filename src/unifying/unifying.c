@@ -148,17 +148,20 @@ static enum unifying_error unifying_response(struct unifying_state* state,
 }
 
 /*!
- * Dequeue a response payload and queue a HID++ payload for transmission.
- * 
+ * Dequeue a received payload and queue a HID++ response for transmission.
+ *
+ * GET_REGISTER (0x81) requests are answered with real data so that the
+ * Logitech Unifying software can read battery level and firmware version:
+ *   - 0x07: battery status, full / discharging
+ *   - 0x0D: battery charge, 100% / discharging
+ *   - 0xF1: firmware version, selected by params[1] (01..04)
+ * Unknown registers are acknowledged with zeroed data. SET_REGISTER (0x80)
+ * requests are echoed back. Other sub-IDs still get an error response.
+ *
  * \todo    Refactor this code to be more readable
- * 
- * \todo    Implement proper HID++ responses instead of responding to everything with errors.
- *          - https://drive.google.com/drive/folders/0BxbRzx7vEV7eWmgwazJ3NUFfQ28?resourcekey=0-dQ-Lx1FORQl0KAdOHQaE1A
- *          - https://docs.google.com/document/d/0BxbRzx7vEV7eNDBheWY0UHM5dEU/edit?resourcekey=0-SPDGsNiO52FX6E-mJIXYXQ#!
- *          - https://drive.google.com/file/d/0BxbRzx7vEV7eU3VfMnRuRXktZ3M/view?resourcekey=0-06JzoS5yy_4Asod95f4Ecw
- * 
+ *
  * \param[in,out]   state   Unifying state information.
- * 
+ *
  * \return  \ref UNIFYING_PAYLOAD_LENGTH_ERROR if the received payload is too short.
  * \return  \ref UNIFYING_CREATE_ERROR if dynamic memory allocation fails.
  * \return  \ref UNIFYING_BUFFER_FULL_ERROR if the transmit buffer is full.
@@ -170,6 +173,11 @@ static enum unifying_error unifying_hidpp_1_0(struct unifying_state* state)
     struct unifying_receive_entry* receive_entry;
     struct unifying_transmit_entry* transmit_entry;
     struct unifying_hidpp_1_0_short hidpp_1_0_short;
+    uint8_t response_params[UNIFYING_HIDPP_1_0_SHORT_PARAMS_LEN] = {0};
+    uint8_t response_sub_id;
+    uint8_t request_sub_id;
+    uint8_t register_address;
+    uint8_t selector;
 
     err = unifying_response(state, &receive_entry, 0);
 
@@ -184,6 +192,71 @@ static enum unifying_error unifying_hidpp_1_0(struct unifying_state* state)
         return UNIFYING_PAYLOAD_LENGTH_ERROR;
     }
 
+    request_sub_id = receive_entry->payload[3];
+    register_address = (receive_entry->length > 4) ? receive_entry->payload[4] : 0;
+    selector = (receive_entry->length > 5) ? receive_entry->payload[5] : 0;
+    response_sub_id = request_sub_id;
+
+    switch(request_sub_id)
+    {
+        case UNIFYING_HIDPP_1_0_SUB_ID_GET_REGISTER:
+            response_params[0] = register_address;
+            switch(register_address)
+            {
+                case UNIFYING_HIDPP_1_0_REGISTER_BATTERY_STATUS:
+                    response_params[1] = 0x07; // Full
+                    response_params[2] = 0x00; // Discharging
+                    break;
+                case UNIFYING_HIDPP_1_0_REGISTER_BATTERY_CHARGE:
+                    response_params[1] = 0x64; // 100%
+                    response_params[2] = 0x00;
+                    response_params[3] = 0x30; // Discharging
+                    break;
+                case UNIFYING_HIDPP_1_0_REGISTER_FIRMWARE:
+                    response_params[1] = selector;
+                    switch(selector)
+                    {
+                        case 0x01: // x1.y1 -> 001.000
+                            response_params[2] = 0x01;
+                            response_params[3] = 0x00;
+                            break;
+                        case 0x02: // x2y2 -> 00001
+                            response_params[2] = 0x00;
+                            response_params[3] = 0x01;
+                            break;
+                        case 0x03:
+                            response_params[2] = 0x00;
+                            response_params[3] = 0x07;
+                            break;
+                        case 0x04: // bootloader -> BL.000.001
+                            response_params[2] = 0x00;
+                            response_params[3] = 0x01;
+                            break;
+                        default:
+                            break;
+                    }
+                    break;
+                default:
+                    break;
+            }
+            break;
+
+        case UNIFYING_HIDPP_1_0_SUB_ID_SET_REGISTER:
+            for(uint8_t i = 0; i < UNIFYING_HIDPP_1_0_SHORT_PARAMS_LEN && (4 + i) < receive_entry->length; i++)
+            {
+                response_params[i] = receive_entry->payload[4 + i];
+            }
+            break;
+
+        default:
+            response_sub_id = UNIFYING_HIDPP_1_0_SUB_ID_ERROR_MSG;
+            response_params[0] = request_sub_id;
+            response_params[1] = register_address;
+            response_params[2] = UNIFYING_HIDPP_1_0_ERROR_INVALID_SUBID;
+            response_params[3] = 0x00;
+            break;
+    }
+
     transmit_entry = unifying_transmit_entry_create(UNIFYING_HIDPP_1_0_SHORT_LEN, state->default_timeout);
 
     if(!transmit_entry)
@@ -192,13 +265,13 @@ static enum unifying_error unifying_hidpp_1_0(struct unifying_state* state)
         return UNIFYING_CREATE_ERROR;
     }
 
-    receive_entry->payload[5] = UNIFYING_HIDPP_1_0_ERROR_INVALID_SUBID;
-    receive_entry->payload[6] = 0x00;
     unifying_hidpp_1_0_short_init(&hidpp_1_0_short,
                                   receive_entry->payload[2], // index
-                                  UNIFYING_HIDPP_1_0_SUB_ID_ERROR_MSG,
-                                  &receive_entry->payload[3]);
+                                  response_sub_id,
+                                  response_params);
     hidpp_1_0_short.report = 0x50;
+    hidpp_1_0_short.checksum = unifying_checksum((uint8_t*) &hidpp_1_0_short,
+                                                 sizeof(hidpp_1_0_short) - 1);
     unifying_receive_entry_destroy(receive_entry);
     unifying_hidpp_1_0_short_pack(transmit_entry->payload, &hidpp_1_0_short);
 
