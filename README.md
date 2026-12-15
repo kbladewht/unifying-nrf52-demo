@@ -27,7 +27,16 @@
 | SDK | nRF5 SDK 17.1.0，仅使用 `proprietary_rf/esb`、`libraries/util`、`libraries/delay` |
 | 射频 | Nordic Enhanced ShockBurst（ESB），PTX 模式 |
 
-**唯一需要改的配置是 `src/config_unify.h`**：把其中的 `UNIFY_CHIP` 设为 `52840` 或 `52833`。`run.sh` 会读取它来选择编译宏、linker、协议栈和烧录参数，源码也通过它得到 journal 基址与 USB 日志开关。不需要改编译命令，也不依赖 PlatformIO。两个芯片的 linker 脚本副本在 `boards/` 下，均已预留两页给 journal。
+**配置用 `src/config_unify.h`，每个芯片一个文件、不做条件判断**：
+- `src/config_unify.h` —— 当前是 nRF52833 配置
+- `src/config_unify_840.h` —— nRF52840 配置
+
+切换芯片只需把对应文件覆盖成 `config_unify.h`：
+```bash
+cp src/config_unify_840.h src/config_unify.h   # 切到 52840
+cp src/config_unify_833.h src/config_unify.h   # 切回 52833（见下）
+```
+为方便切回 52833，建议把当前 52833 配置另存一份 `src/config_unify_833.h`（与 `config_unify.h` 内容相同）。`run.sh` 会读取 `config_unify.h` 里的 `UNIFY_CHIP` 来选择编译宏、linker、协议栈和烧录参数；源码也通过它得到 journal 基址与 USB 日志开关。不需要改编译命令，也不依赖 PlatformIO。两个芯片的 linker 脚本副本在 `boards/` 下，均已预留两页给 journal。
 
 52833 的 `full` 模式直接烧录 SDK 自带的 `s140_nrf52_7.2.0_softdevice.hex`（`components/softdevice/s140/hex/`），而不是从 Feather bootloader（内置 7.3.0）里提取，保证协议栈是 7.2.0。编译期 BSP core 用的 SoftDevice API 头仍是 7.3.0（API 向后兼容，仅头文件，不影响烧录的协议栈版本）。
 
@@ -39,7 +48,9 @@
 
 ```
 src/
-  config_unify.h        唯一配置：目标芯片、journal 基址、日志方式
+  config_unify.h        当前生效的配置（由 833/840 配置文件覆盖而来）
+  config_unify_833.h    nRF52833 配置备份
+  config_unify_840.h    nRF52840 配置
   main.cpp              应用状态机：启动、配对恢复、连接、按键注入
   glue.cpp              ESB 与协议栈之间的适配层（收发、地址、信道、时间）
   esb_driver.c          Nordic ESB 驱动实例，含中断处理
@@ -131,7 +142,7 @@ Unifying 的信道是 25 个频点（2405 + 3n MHz，n=0..24）。本项目**不
 
 ## 构建与烧录
 
-先确认 `src/config_unify.h` 里的 `UNIFY_CHIP`（当前为 `52833`），然后：
+先用 `cp` 把需要的芯片配置覆盖成 `src/config_unify.h`（当前为 `52833`，切 52840 用 `cp src/config_unify_840.h src/config_unify.h`），然后：
 
 ```bash
 ./run.sh build   # 编译，产物在 build/<芯片>/firmware.hex
