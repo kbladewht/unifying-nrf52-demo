@@ -1,78 +1,79 @@
 #include "demo_log.h"
-#include <Arduino.h>
-#include <RF24.h>
-
+#include <nrf_esb.h>
 extern "C" {
 #include "unifying/unifying_const.h"
+uint32_t start_esb(nrf_esb_event_handler_t handler);
 }
 
-static RF24 radio(0);
+static volatile uint8_t result;
+static nrf_esb_payload_t rx;
 
-static volatile uint8_t g_last_payload_len = 0;
-static volatile bool    g_payload_ready    = false;
+// SWI callback. Keep logging and FIFO reads in the foreground.
+static void on_event(const nrf_esb_evt_t *event) {
+    if (event->evt_id == NRF_ESB_EVENT_TX_SUCCESS) result = 1;
+    if (event->evt_id == NRF_ESB_EVENT_TX_FAILED) result = 2;
+}
 
 extern "C" {
-
-uint8_t glue_transmit_payload(const uint8_t* payload, uint8_t length) {
-    radio.stopListening();
-    bool ok = radio.write(payload, length, false);
-    radio.startListening();
-    return ok ? 0 : 1;
-}
-
-uint8_t glue_receive_payload(uint8_t* payload, uint8_t length) {
-    if (!g_payload_ready) return 0;
-    uint8_t len = g_last_payload_len;
-    if (len > length) len = length;
-    radio.read(payload, len);
-    g_payload_ready = false;
-    return len;
+uint8_t glue_transmit_payload(const uint8_t *data, uint8_t len) {
+    nrf_esb_payload_t tx = {};
+    if (!data || !len || len > sizeof(tx.data) || !nrf_esb_is_idle()) return 1;
+    tx.length = len;
+    memcpy(tx.data, data, len);
+    result = 0;
+    if (nrf_esb_write_payload(&tx)) return 1;
+    uint32_t start = millis();
+    while (!result) {
+        if (millis() - start >= 40) {
+            demoLog.println("ESB TX interrupt timeout");
+            return 1;
+        }
+        delay(1);
+    }
+    if (result == 1) return 0;
+    nrf_esb_flush_tx();
+    return 1;
 }
 
 bool glue_payload_available() {
-    if (radio.available()) {
-        g_last_payload_len = radio.getDynamicPayloadSize();
-        g_payload_ready = true;
-        return true;
-    }
-    return false;
+    if (rx.length) return true;
+    return nrf_esb_read_rx_payload(&rx) == 0 && rx.length != 0;
 }
 
-uint8_t glue_payload_size() {
-    return g_last_payload_len;
+uint8_t glue_payload_size() { return rx.length; }
+
+uint8_t glue_receive_payload(uint8_t *data, uint8_t length) {
+    uint8_t n = rx.length < length ? rx.length : length;
+    if (n) memcpy(data, rx.data, n);
+    rx.length = 0;
+    return n;
 }
 
 uint8_t glue_set_address(const uint8_t address[UNIFYING_ADDRESS_LEN]) {
-    radio.openWritingPipe(address);
-    radio.openReadingPipe(0, address);
-    return 0;
+    // Protocol addresses are MSB first. Last byte selects the pipe.
+    if (nrf_esb_set_base_address_0(address)) return 1;
+    return nrf_esb_set_prefixes(address + 4, 1) != 0;
 }
-
-uint8_t glue_set_channel(uint8_t channel) {
-    radio.setChannel(channel);
-    return 0;
+uint8_t glue_set_channel(uint8_t channel) { return nrf_esb_set_rf_channel(channel) != 0; }
+uint32_t glue_get_time() { return millis(); }
 }
-
-uint32_t glue_get_time() {
-    return millis();
-}
-
-} // extern "C"
 
 void glue_init() {
-    if (!radio.begin()) {
-        demoLog.println("RF24 init FAILED!");
-        while (1) { delay(100); }
+    NRF_CLOCK->TASKS_HFCLKSTART = 1;
+    uint32_t start = millis();
+    while (!(NRF_CLOCK->HFCLKSTAT & CLOCK_HFCLKSTAT_SRC_Msk)) {
+        if (millis() - start >= 100) {
+            demoLog.println("ESB HF crystal timeout");
+            while (true) delay(1000);
+        }
+        delay(1);
     }
-
-    radio.setDataRate(RF24_2MBPS);
-    radio.setCRCLength(RF24_CRC_16);
-    radio.setAutoAck(true);
-    radio.setRetries(3, 15);
-    radio.setPALevel(RF24_PA_MAX);
-    radio.enableDynamicPayloads();
-    radio.setAddressWidth(5);
-    radio.startListening();
-
-    demoLog.println("RF24 (nRF52840 ESB) initialized.");
+    uint32_t err = start_esb(on_event);
+    if (!err) err = nrf_esb_set_rf_channel(unifying_channels[0]);
+    if (err) {
+        demoLog.print("ESB init failed, code ");
+        demoLog.println(err);
+        while (true) delay(1000);
+    }
+    demoLog.println("nRF52840 ESB ready (PTX, 2 Mbps, CRC16)");
 }

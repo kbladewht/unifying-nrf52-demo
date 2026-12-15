@@ -64,7 +64,7 @@ void unifying_pair_request_2_init(struct unifying_pair_request_2* unpacked,
     unpacked->crypto = crypto;
     unpacked->serial = serial;
     unpacked->capabilities = capabilities;
-    unpacked->unknown_13_20[15] = 0x01;
+    unpacked->unknown_13_20[15 - 13] = 0x01;
     unpacked->checksum = unifying_checksum((uint8_t*) unpacked, sizeof(struct unifying_pair_request_2));
 }
 

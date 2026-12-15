@@ -11,11 +11,11 @@ pkg=${PACKAGES_DIR:-$(cygpath -u "$USERPROFILE")/.platformio/packages}
 export PATH="$pkg/toolchain-gccarmnoneeabi/bin:$PATH"
 fw=${BSP_DIR:-$pkg/framework-arduinoadafruitnrf52}
 cmsis=${CMSIS_DIR:-$pkg/framework-cmsis/CMSIS}
-rf=${RF24_DIR:-.pio/libdeps/adafruit_feather_nrf52840/RF24}
+sdk=${NRF5_SDK:-/d/project/nRF5_SDK_17.1.0_ddde560}
 core=$fw/cores/nRF5
 variant=$fw/variants/feather_nrf52840_express
 usb=$fw/libraries/Adafruit_TinyUSB_Arduino/src
-spi=$fw/libraries/SPI
+
 sd=$core/nordic/softdevice/s140_nrf52_6.1.1_API/include
 out=build
 mkdir -p "$out"
@@ -27,7 +27,7 @@ flags=("${cpu[@]}" -Ofast -ffunction-sections -fdata-sections -Wall -nostdlib
     -DS140 -DSOFTDEVICE_PRESENT -DCFG_DEBUG=0 -DUNIFYING_HARDWARE_AES=0
     -DUSBCON -DUSE_TINYUSB -DUSB_VID=0x239A -DUSB_PID=0x8029
     '-DUSB_PRODUCT="Feather nRF52840 Express"' '-DUSB_MANUFACTURER="Adafruit"')
-for dir in include src src/unifying "$rf" "$spi" "$usb" "$usb/arduino" "$variant" "$core"     "$cmsis"/{Core,DSP}/Include "$core/nordic" "$core/nordic/nrfx"     "$core/nordic/nrfx"/{hal,mdk,soc,drivers/include,drivers/src} "$sd" "$sd/nrf52"     "$core/freertos"/{Source/include,config,portable/GCC/nrf52,portable/CMSIS/nrf52}     "$core/sysview"/{SEGGER,Config}; do
+for dir in "$fw/libraries/SPI" include src src/unifying "$sdk/components/proprietary_rf/esb" "$sdk/components/libraries"/{util,delay} "$sdk/examples/proprietary_rf/esb_ptx/pca10056/blank/config" "$usb" "$usb/arduino" "$variant" "$core"     "$cmsis"/{Core,DSP}/Include "$core/nordic" "$core/nordic/nrfx"     "$core/nordic/nrfx"/{hal,mdk,soc,drivers/include,drivers/src} "$sd" "$sd/nrf52"     "$core/freertos"/{Source/include,config,portable/GCC/nrf52,portable/CMSIS/nrf52}     "$core/sysview"/{SEGGER,Config}; do
     flags+=(-I"$dir")
 done
 objects=()
@@ -49,9 +49,9 @@ group=app
 compile src/**/*.{c,cpp,S} "$usb"/**/*.{c,cpp}
 app=("${objects[@]}")
 objects=()
-echo 'Building Arduino core and RF24...'
+echo 'Building Arduino core and variant...'
 group=core
-compile "$rf/RF24.cpp" "$spi"/*.cpp "$variant"/*.cpp "$core"/**/*.{c,cpp,S}
+compile "$fw/libraries/SPI"/*.cpp "$variant"/*.cpp "$core"/**/*.{c,cpp,S}
 rm -f "$out/core.a"
 arm-none-eabi-ar rcs "$out/core.a" "${objects[@]}"
 elf=$out/firmware.elf
