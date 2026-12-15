@@ -163,7 +163,7 @@ static void startConnection(bool force) {
     last_key=millis();
     connected = true;
     demoLog.println("Connect OK");
-    demoLog.println("Loop started - sending 'a' every 5s");
+    demoLog.println("Loop started - tapping Left Ctrl every 5s");
 }
 
 static bool command(int ch,unsigned &pos) {
@@ -186,21 +186,27 @@ void loop() {
     }
     uint32_t now = millis();
 
-    if (now - last_key >= 5000) {
-        last_key = now;
-        if(store.current.next-state.aes_counter<2 && !reserveCounters()) return;
-
-        uint8_t keys[UNIFYING_KEYS_LEN] = {0};
-        keys[0] = 0x04; // HID 'a'
-
-        enum unifying_error err = unifying_encrypted_keystroke(&state, keys, 0);
-        if (err == UNIFYING_SUCCESS) {
-            demoLog.print("["); demoLog.print(now); demoLog.println("] Sent 'a'");
-            // key release
-            uint8_t release[UNIFYING_KEYS_LEN] = {0};
-            unifying_encrypted_keystroke(&state, release, 0);
+    static bool releasePending = false;
+    const uint8_t keys[UNIFYING_KEYS_LEN] = {0};
+    if (releasePending || now - last_key >= 5000) {
+        if (!releasePending) {
+            last_key = now;
+            if (store.current.next - state.aes_counter < 2 && !reserveCounters()) return;
+            constexpr uint8_t leftCtrl = 0x01;
+            const uint32_t before = state.aes_counter;
+            const auto press = unifying_encrypted_keystroke(&state, keys, leftCtrl);
+            // Even a lost ACK can mean the receiver saw the press.
+            if (state.aes_counter == before) ++state.aes_counter;
+            releasePending = true;
+            if (press != UNIFYING_SUCCESS) demoLog.println("Ctrl press unconfirmed");
+        }
+        if (store.current.next == state.aes_counter && !reserveCounters()) return;
+        const auto release = unifying_encrypted_keystroke(&state, keys, 0);
+        if (release == UNIFYING_SUCCESS) {
+            releasePending = false;
+            demoLog.print("["); demoLog.print(now); demoLog.println("] Left Ctrl released");
         } else {
-            demoLog.print("Send err: "); demoLog.println(err);
+            delay(5); // Retry only the release before allowing another press.
         }
     }
 
