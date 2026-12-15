@@ -66,6 +66,7 @@ NOTE:   String length must be evenly divisible by 16byte (str_len % 16 == 0)
 
 
 
+
 /*****************************************************************************/
 /* Private variables:                                                        */
 /*****************************************************************************/
@@ -400,10 +401,10 @@ static void InvShiftRows(state_t* state)
 
   // Rotate third row 3 columns to right
   temp = (*state)[0][3];
-  (*state)[0][3] = (*state)[1][3];
-  (*state)[1][3] = (*state)[2][3];
-  (*state)[2][3] = (*state)[3][3];
-  (*state)[3][3] = temp;
+  (*state)[0][3] = (*state)[3][3];
+  (*state)[3][3] = (*state)[2][3];
+  (*state)[2][3] = (*state)[1][3];
+  (*state)[1][3] = temp;
 }
 #endif // #if (defined(CBC) && CBC == 1) || (defined(ECB) && ECB == 1)
 
@@ -480,7 +481,6 @@ void AES_ECB_decrypt(struct AES_ctx* ctx, uint8_t* buf)
 
 
 #endif // #if defined(ECB) && (ECB == 1)
-
 
 
 
@@ -569,4 +569,3 @@ void AES_CTR_xcrypt_buffer(struct AES_ctx* ctx, uint8_t* buf, uint32_t length)
 }
 
 #endif // #if defined(CTR) && (CTR == 1)
-

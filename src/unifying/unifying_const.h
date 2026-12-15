@@ -335,33 +335,6 @@
 #define UNIFYING_MOUSE_BUTTON_FORWARD 0x10
 
 /*!
- * Bitmask for de-obfuscate an AES key.
- * 
- * \see unifying_deobfuscate_aes_key()
- */
-extern const uint8_t unifying_aes_key_bitmask[UNIFYING_AES_BLOCK_LEN];
-
-/*!
- * AES key byte indices for de-obfuscate an AES key.
- * 
- * The On-Line Encyclopedia of Integer Sequences returns no matches for this sequence nor any similar sequence.
- * It appears to be random.
- * 
- * \see unifying_deobfuscate_aes_key()
- */
-extern const uint8_t unifying_aes_key_index[UNIFYING_AES_BLOCK_LEN];
-
-/*!
- * AES nonce that prefixes the AES counter in the AES initialization vector (IV).
- */
-extern const uint8_t unifying_aes_nonce_prefix[UNIFYING_AES_NONCE_PREFIX_LEN];
-
-/*!
- * AES nonce that suffixes the AES counter in the AES initialization vector (IV).
- */
-extern const uint8_t unifying_aes_nonce_suffix[UNIFYING_AES_NONCE_SUFFIX_LEN];
-
-/*!
  * All RF channels that a Unifying receiver listens on during normal operation.
  */
 extern const uint8_t unifying_channels[UNIFYING_CHANNELS_LEN];

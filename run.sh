@@ -27,7 +27,7 @@ flags=("${cpu[@]}" -Ofast -ffunction-sections -fdata-sections -Wall -nostdlib
     -DS140 -DSOFTDEVICE_PRESENT -DCFG_DEBUG=0 -DUNIFYING_HARDWARE_AES=0
     -DUSBCON -DUSE_TINYUSB -DUSB_VID=0x239A -DUSB_PID=0x8029
     '-DUSB_PRODUCT="Feather nRF52840 Express"' '-DUSB_MANUFACTURER="Adafruit"')
-for dir in "$fw/libraries/SPI" include src src/unifying "$sdk/components/proprietary_rf/esb" "$sdk/components/libraries"/{util,delay} "$sdk/examples/proprietary_rf/esb_ptx/pca10056/blank/config" "$usb" "$usb/arduino" "$variant" "$core"     "$cmsis"/{Core,DSP}/Include "$core/nordic" "$core/nordic/nrfx"     "$core/nordic/nrfx"/{hal,mdk,soc,drivers/include,drivers/src} "$sd" "$sd/nrf52"     "$core/freertos"/{Source/include,config,portable/GCC/nrf52,portable/CMSIS/nrf52}     "$core/sysview"/{SEGGER,Config}; do
+for dir in "$fw/libraries/SPI" include src src/unifying src/aes "$sdk/components/proprietary_rf/esb" "$sdk/components/libraries"/{util,delay} "$sdk/examples/proprietary_rf/esb_ptx/pca10056/blank/config" "$usb" "$usb/arduino" "$variant" "$core"     "$cmsis"/{Core,DSP}/Include "$core/nordic" "$core/nordic/nrfx"     "$core/nordic/nrfx"/{hal,mdk,soc,drivers/include,drivers/src} "$sd" "$sd/nrf52"     "$core/freertos"/{Source/include,config,portable/GCC/nrf52,portable/CMSIS/nrf52}     "$core/sysview"/{SEGGER,Config}; do
     flags+=(-I"$dir")
 done
 objects=()

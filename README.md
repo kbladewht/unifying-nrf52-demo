@@ -32,15 +32,18 @@ src/
   demo_log.h            RTT / 串口日志封装
   pair_store.h          配对信息在 Flash 中的结构化存储
   pair_flash.h          Flash 底层读写
+  aes/                  加密解密
+    aes.c/.h/.hpp       软件 AES-128（tiny-AES-c，支持 ECB/CBC/CTR）
+    unifying_aes.c/.h   Unifying 专用：密钥反混淆、nonce/IV、明文打包
   unifying/
-    unifying.h/.c       高层流程：配对、连接、保活、HID++ 应答、加密按键
+    unifying.h/.c       高层流程：配对、连接、接收、tick/loop 调度
+    unify-send.h/.c     发送侧：底层发送、配对请求、保活、HID++ 应答、按键/鼠标
     unifying_state.*    运行状态、缓冲区、地址/信道设置
     unifying_data.*     各协议报文的结构定义与打包/解包
-    unifying_const.*    协议常量、信道表、AES 辅助数据
+    unifying_const.*    协议常量、信道表、配对地址
     unifying_utils.*    校验和、大小端转换、跳频计算
     unifying_buffer.*   静态环形缓冲区
     unifying_error.*    错误码
-    aes.*               软件 AES-128 CTR（platformio.ini 里关闭了硬件 AES）
 ```
 
 ## 设计说明
