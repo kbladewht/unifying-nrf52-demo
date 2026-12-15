@@ -1,10 +1,12 @@
 #pragma once
 #include "pair_store.h"
+#include "board_config.h"
 #include <nrf.h>
 
-// Last two application pages, reserved in run.sh. ESB runs with SoftDevice disabled.
+// Last two application pages, reserved by the linker script for the journal.
+// ESB runs with the SoftDevice radio idle. Base address is chip-specific.
 struct PairFlash {
-    static constexpr uint32_t base=0xEB000;
+    static constexpr uint32_t base=PAIR_FLASH_BASE;
     static uint32_t offset(unsigned i) {
         return base+4096*(i/pairing::slots)+sizeof(pairing::Record)*(i%pairing::slots);
     }

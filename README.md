@@ -1,6 +1,6 @@
 # unifying-nrf52-demo
 
-用 nRF52840 模拟一个罗技 Unifying 无线键盘：与 Unifying 接收器（USB dongle）配对后，在 Logitech Unifying 软件里显示为一个正常设备，并周期性注入按键。
+用 nRF52840 / nRF52833 模拟一个罗技 Unifying 无线键盘：与 Unifying 接收器（USB dongle）配对后，在 Logitech Unifying 软件里显示为一个正常设备，并周期性注入按键。
 
 ## 当前功能
 
@@ -8,19 +8,28 @@
 - Unifying 软件中状态为“活动”，电池可读、固件版本可读（`001.000.00001`）
 - 连接建立后每 5 秒发送一次 Left Ctrl 按下/释放
 - 配对信息（地址、AES 密钥、计数器）掉电保存，复位后自动重连
-- 通过 RTT 或 USB 串口发送 `PAIR` 可强制重新配对
+- 通过 RTT 发送 `PAIR` 可强制重新配对；nRF52840 上还支持 USB 串口
 
 ## 硬件与依赖
 
-| 项目 | 值 |
+| 项目 | nRF52840 | nRF52833 |
+|---|---|---|
+| 主控 | Adafruit Feather nRF52840 | Adafruit Feather nRF52833 Express |
+| Flash / RAM | 1 MB / 256 KB | 512 KB / 128 KB |
+| SoftDevice | S140 v6.1.1 | S140 v7.3.0 |
+| 日志与命令 | RTT + USB CDC | 仅 RTT（无 USB CDC） |
+| 配对 journal 基址 | `0xEB000` | `0x6B000` |
+| ESB SDK config | `pca10056` | `pca10100` |
+
+| 通用项 | 值 |
 |---|---|
-| 主控 | Adafruit Feather nRF52840 |
-| SoftDevice | S140 v6.1.1 |
 | 框架 | Arduino（adafruit nRF52 BSP） |
 | SDK | nRF5 SDK 17.1.0，仅使用 `proprietary_rf/esb`、`libraries/util`、`libraries/delay` |
 | 射频 | Nordic Enhanced ShockBurst（ESB），PTX 模式 |
 
-`platformio.ini` 提供了 PlatformIO 配置；`run.sh` 直接调用 `arm-none-eabi-gcc/g++` 编译，适合本机已装好 SDK 的情况。两者都需要把 SDK 路径指向本机实际位置（`run.sh` 里的 `NRF5_SDK`）。
+芯片差异集中在 `src/board_config.h`：它根据 `NRF52840_XXAA` / `NRF52833_XXAA` 编译宏选择 journal 基址与是否启用 USB 日志。两个芯片的 linker 脚本副本在 `boards/` 下，均已预留两页给 journal。52833 构建不使用 TinyUSB；由于 BSP 的 `SPI.cpp` 无条件 include `Adafruit_TinyUSB.h`，`boards/stub/` 提供了一个空头在该芯片的 include 路径最前面，避免引入 USB 栈。
+
+`platformio.ini` 提供两个环境：`adafruit_feather_nrf52840`（默认）和 `feather_nrf52833_express`（52833 用项目级 board 定义 `boards/feather_nrf52833_express.json`）。`run.sh` 用第二个参数选芯片：`./run.sh build nrf52833`。两者都需要把 SDK 路径指向本机实际位置（`run.sh` 里的 `NRF5_SDK`、`platformio.ini` 里的 `-I` 路径）。
 
 ## 目录结构
 
@@ -117,15 +126,23 @@ Unifying 的信道是 25 个频点（2405 + 3n MHz，n=0..24）。本项目**不
 ## 构建与烧录
 
 ```bash
-./run.sh build   # 仅编译，产物在 build/firmware.hex
-./run.sh flash   # 编译并用 J-Link 烧录 application
-./run.sh full    # 合并 MBR + SoftDevice + application 后烧录
+./run.sh build                 # 编译 52840，产物在 build/nrf52840/firmware.hex
+./run.sh flash                 # 编译并用 J-Link 烧录 52840 application
+./run.sh full                  # 合并 MBR + SoftDevice + application 后烧录 52840
+./run.sh build nrf52833        # 编译 52833，产物在 build/nrf52833/firmware.hex
+./run.sh full nrf52833         # 合并 S140 7.3.0 + application 后烧录 52833
+
+# 52833 专用快捷脚本（固定芯片，只传模式）
+./run833.sh build              # 等价于 ./run.sh build nrf52833
+./run833.sh flash
+./run833.sh full
 ```
 
-`run.sh` 会检查 SDK 路径和 linker 脚本布局，失败时直接报错退出。J-Link 路径可用 `JLINK_EXE` 环境变量覆盖。也可以用 PlatformIO：
+`run.sh` 会检查 SDK 路径和 linker 脚本，失败时直接报错退出。J-Link 路径可用 `JLINK_EXE` 环境变量覆盖。也可以用 PlatformIO：
 
 ```bash
 pio run -e adafruit_feather_nrf52840
+pio run -e feather_nrf52833_express
 ```
 
 ## 使用与调试

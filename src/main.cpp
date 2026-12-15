@@ -82,7 +82,11 @@ void setup() {
         unifying_channels[0]
     );
 
+#if UNIFYING_USE_USB_SERIAL
     demoLog.println("Send PAIR via RTT or USB to re-pair");
+#else
+    demoLog.println("Send PAIR via RTT to re-pair");
+#endif
     startConnection(false);
 }
 
@@ -175,8 +179,15 @@ static bool command(int ch,unsigned &pos) {
 }
 
 void loop() {
-    static unsigned rttPos,usbPos;
-    if(command(SEGGER_RTT_GetKey(),rttPos) || command(Serial.available()?Serial.read():-1,usbPos)) {
+    static unsigned rttPos;
+#if UNIFYING_USE_USB_SERIAL
+    static unsigned usbPos;
+#endif
+    bool rePair = command(SEGGER_RTT_GetKey(),rttPos);
+#if UNIFYING_USE_USB_SERIAL
+    rePair = command(Serial.available()?Serial.read():-1,usbPos) || rePair;
+#endif
+    if(rePair) {
         startConnection(true);
         return;
     }
