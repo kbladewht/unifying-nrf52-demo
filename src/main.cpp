@@ -80,15 +80,15 @@ void setup() {
     );
 
     const uint8_t id = random(256);
-    const uint16_t product = random(0xFFFF);
+    const uint16_t product = 0x4003; // EC34 prototype keyboard profile
     const uint32_t serial = random(0xFFFFFFFF);
     demoLog.println("Put the Unifying receiver in pairing mode.");
     for (unsigned attempt = 1; attempt <= MAX_ATTEMPTS; ++attempt) {
         demoLog.print("Pairing attempt #");
         demoLog.println(attempt);
         enum unifying_error err = unifying_pair(
-            &state, id, product, 0x0008, (uint32_t)random(0xFFFFFFFF), serial,
-            0x0000, "NRF52 KB", 8
+            &state, id, product, 0x010D, (uint32_t)random(0xFFFFFFFF), serial,
+            0x1A40, "NRF52 KB", 8
         );
         report_pairing_tx();
         if (err == UNIFYING_SUCCESS) {

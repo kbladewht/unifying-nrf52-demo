@@ -230,7 +230,8 @@ static enum unifying_error unifying_hidpp_1_0(struct unifying_state* state)
 static enum unifying_error unifying_pair_step_1(struct unifying_state* state,
                                                 uint8_t id,
                                                 uint16_t product_id,
-                                                uint16_t device_type)
+                                                uint16_t device_type,
+                                                uint32_t serial)
 {
     enum unifying_error err;
     struct unifying_transmit_entry* transmit_entry;
@@ -244,7 +245,13 @@ static enum unifying_error unifying_pair_step_1(struct unifying_state* state,
     }
 
     unifying_pair_request_1_init(&pair_request, id, state->timeout, product_id, device_type);
+    // EC34 keyboard profile: temporary address with prefix last.
+    unifying_uint32_pack(pair_request.unknown_3_7, serial);
+    pair_request.unknown_3_7[4] = id;
+    pair_request.unknown_20 = 0x1A;
     unifying_pair_request_1_pack(transmit_entry->payload, &pair_request);
+    transmit_entry->payload[UNIFYING_PAIR_REQUEST_1_LEN - 1] =
+        unifying_checksum(transmit_entry->payload, UNIFYING_PAIR_REQUEST_1_LEN - 1);
 
     err = unifying_ring_buffer_push_back(state->transmit_buffer, transmit_entry);
 
@@ -510,6 +517,21 @@ enum unifying_error unifying_loop(struct unifying_state* state,
     return err;
 }
 
+// Poll immediately once, then resume the normal keep-alive cadence.
+static enum unifying_error pair_wait(struct unifying_state *state)
+{
+    uint32_t start = state->interface->time();
+    state->previous_transmit = state->next_transmit = start;
+    while(unifying_ring_buffer_empty(state->receive_buffer))
+    {
+        if((uint32_t)(state->interface->time() - start) >= 250u)
+            return UNIFYING_RECEIVE_ERROR;
+        enum unifying_error err = unifying_tick(state);
+        if(err) return err;
+    }
+    return UNIFYING_SUCCESS;
+}
+
 static const char *pair_stage = "idle";
 const char *unifying_pair_stage(void) { return pair_stage; }
 
@@ -543,7 +565,8 @@ enum unifying_error unifying_pair(struct unifying_state* state,
     unifying_state_buffers_clear(state);
 
     // Queue a pairing packet for transmission.
-    unifying_pair_step_1(state, id, product_id, device_type);
+    err = unifying_pair_step_1(state, id, product_id, device_type, serial);
+    if(err) return err;
 
     // We don't know which channel the receiver is listening on.
     // Try to pair on each channel until one works.
@@ -562,19 +585,17 @@ enum unifying_error unifying_pair(struct unifying_state* state,
         }
     }
 
-    // We may have already received a payload from a previous pairing attempt.
-    // That payload is invalid so we'll just ignore it.
-    unifying_state_buffers_clear(state);
-
+    // Preserve an immediate response for validation below.
     if(err)
     {
+        unifying_state_buffers_clear(state);
         return err;
     }
 
 
     // Send a keep alive payload so we can receive a response.
     pair_stage = "wait1";
-    err = unifying_loop(state, true, false, true);
+    err = pair_wait(state);
 
     if(err)
     {
@@ -633,7 +654,7 @@ enum unifying_error unifying_pair(struct unifying_state* state,
 
     // Send a keep alive payload so we can receive a response.
     pair_stage = "wait2";
-    err = unifying_loop(state, true, false, true);
+    err = pair_wait(state);
 
     if(err)
     {
@@ -680,7 +701,7 @@ enum unifying_error unifying_pair(struct unifying_state* state,
 
     // Send a keep alive payload so we can receive a response.
     pair_stage = "wait3";
-    err = unifying_loop(state, true, false, true);
+    err = pair_wait(state);
 
     if(err)
     {
