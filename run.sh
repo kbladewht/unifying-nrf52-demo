@@ -71,7 +71,7 @@ flags=("${cpu[@]}" -Ofast -ffunction-sections -fdata-sections -Wall -nostdlib
     '-DARDUINO_BSP_VERSION="1.7.0"' -DNRF52_SERIES -DLFS_NAME_MAX=64 -DDX_CC_TEE
     -DS140 -DSOFTDEVICE_PRESENT -DCFG_DEBUG=0 -DUNIFYING_HARDWARE_AES=0
     "${usb_flags[@]}")
-for dir in "$fw/libraries/SPI" include src src/unifying src/aes \
+for dir in "$fw/libraries/SPI" include src src/esb src/unifying src/aes \
     "$sdk/components/proprietary_rf/esb" "$sdk/components/libraries"/{util,delay} \
     "$esb_config" \
     "${usb_dirs[@]}" "$variant" "$core" \

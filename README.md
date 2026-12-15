@@ -52,8 +52,9 @@ src/
   config_unify_833.h    nRF52833 配置备份
   config_unify_840.h    nRF52840 配置
   main.cpp              应用状态机：启动、配对恢复、连接、按键注入
-  glue.cpp              ESB 与协议栈之间的适配层（收发、地址、信道、时间）
-  esb_driver.c          Nordic ESB 驱动实例，含中断处理
+  esb/                  ESB 射频层
+    glue.cpp            协议栈与 ESB 之间的适配层（收发、地址、信道、时间）
+    esb_driver.c        Nordic ESB 驱动实例，含 RADIO/SWI 中断处理
   uart_bridge.cpp       52833 上的 Serial 占位（仅满足 BSP core 编译）
   demo_log.h            RTT / 串口日志封装
   pair_store.h          配对信息在 Flash 中的结构化存储
@@ -83,13 +84,13 @@ transmit_payload / receive_payload / payload_available / payload_size
 set_address / set_channel / time
 ```
 
-这样 `src/unifying/` 里的协议代码完全不依赖 Nordic SDK，替换无线芯片时只需要重写 `glue.cpp`。时间也抽象成回调，便于移植和模拟测试。
+这样 `src/unifying/` 里的协议代码完全不依赖 Nordic SDK，替换无线芯片时只需要重写 `src/esb/glue.cpp`。时间也抽象成回调，便于移植和模拟测试。
 
 发送和接收各有一个**静态环形缓冲区**（容量 8）。协议层把待发包 push 到 TX 缓冲区，把收到的包 push 到 RX 缓冲区，主循环里的 `unifying_tick()` 负责调度发送和应答。这样 PAIR/连接这类需要多轮往返的流程可以用 `unifying_loop()` 同步跑完，而正常运行时的保活和按键注入又不阻塞主循环。
 
 ### 2. 射频参数与跳频
 
-ESB 配置在 `esb_driver.c`：
+ESB 配置在 `src/esb/esb_driver.c`：
 
 - 2 Mbps、CRC16、5 字节地址、PTX 模式
 - 重传 15 次、间隔 1 ms（默认值是 3 次 / 250 μs，改大是为了接收器扫描信道时能可靠收到）
